@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>智能办公公式引擎 - 政企办公效能工具集</title>
+<meta name="description" content="智能办公公式引擎，在线选择场景自动生成Excel公式。支持VLOOKUP、SUMIFS、INDEX-MATCH、XLOOKUP等12种常用函数。免费使用。">
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@300;400;500;700;900&display=swap');
+* { font-family: 'Noto Sans SC', sans-serif; }
+.formula-card { transition: all 0.2s; }
+.formula-card:hover { border-color: #10b981; }
+.copy-btn { transition: all 0.2s; }
+</style>
+</head>
+<body class="bg-gray-50">
+<nav class="sticky top-0 z-50 bg-white/80 backdrop-blur-md border-b border-gray-100">
+  <div class="max-w-6xl mx-auto px-4 py-3 flex items-center justify-between">
+    <a href="../index.html" class="flex items-center gap-2 text-gray-600 hover:text-gray-900">
+      <span>← 返回</span>
+    </a>
+    <span class="font-bold text-lg">📊 智能办公公式引擎</span>
+    <span></span>
+  </div>
+</nav>
+
+<div class="max-w-5xl mx-auto px-4 py-8">
+  <div class="bg-white rounded-2xl p-6 shadow-sm border border-gray-100 mb-6">
+    <h2 class="font-bold text-lg mb-2">选择场景，自动生成公式</h2>
+    <p class="text-sm text-gray-500">选择你需要的计算场景，填写参数后一键生成Excel公式，点击复制即可粘贴到Excel中使用。</p>
+  </div>
+
+  <!-- 场景选择 -->
+  <div class="grid grid-cols-2 md:grid-cols-4 gap-3 mb-6" id="categoryTabs">
+    <button onclick="selectCategory('query')" class="cat-btn active bg-emerald-500 text-white rounded-xl px-4 py-3 text-sm font-medium" data-cat="query">🔍 查询匹配</button>
+    <button onclick="selectCategory('sum')" class="cat-btn bg-white border border-gray-200 rounded-xl px-4 py-3 text-sm font-medium hover:border-emerald-300" data-cat="sum">📊 条件求和</button>
+    <button onclick="selectCategory('logic')" class="cat-btn bg-white border border-gray-200 rounded-xl px-4 py-3 text-sm font-medium hover:border-emerald-300" data-cat="logic">🔀 逻辑判断</button>
+    <button onclick="selectCategory('text')" class="cat-btn bg-white border border-gray-200 rounded-xl px-4 py-3 text-sm font-medium hover:border-emerald-300" data-cat="text">📝 文本处理</button>
+  </div>
+
+  <!-- 公式列表 -->
+  <div id="formulaList" class="space-y-4"></div>
+
+  <!-- 参数配置 -->
+  <div id="configPanel" class="bg-white rounded-2xl p-6 shadow-sm border border-gray-100 mt-6 hidden">
+    <h3 class="font-bold mb-4" id="configTitle">配置参数</h3>
+    <div id="configFields" class="space-y-3"></div>
+    <button onclick="generateFormula()" class="mt-4 bg-emerald-500 text-white font-bold py-2 px-6 rounded-xl hover:bg-emerald-600 transition">
+      ⚡ 生成公式
+    </button>
+  </div>
+
+  <!-- 结果 -->
+  <div id="resultPanel" class="bg-white rounded-2xl p-6 shadow-sm border border-gray-100 mt-6 hidden">
+    <div class="flex justify-between items-center mb-3">
+      <h3 class="font-bold">✅ 生成的公式</h3>
+      <button onclick="copyFormula()" class="copy-btn bg-gray-100 hover:bg-gray-200 px-4 py-1.5 rounded-lg text-sm font-medium">
+        📋 复制公式
+      </button>
+    </div>
+    <div id="formulaResult" class="bg-gray-50 border border-gray-200 rounded-xl p-4 font-mono text-sm overflow-x-auto"></div>
+    <div id="formulaExplain" class="mt-3 text-sm text-gray-500"></div>
+    <div id="formulaExample" class="mt-3 text-sm bg-blue-50 rounded-xl p-4 hidden"></div>
+  </div>
+</div>
+
+<footer class="border-t border-gray-100 py-6 text-center text-xs text-gray-400">
+  <p>© 2026 政企办公效能工具集</p>
+</footer>
+
+<script>
+const formulas = {
+  query: [
+    { id: 'vlookup', name: 'VLOOKUP 精确匹配', desc: '根据关键词在另一张表中查找对应值', fields: [
+      { id: 'lookup', label: '查找值（单元格）', default: 'A2' },
+      { id: 'table', label: '查找范围', default: 'Sheet2!A:B' },
+      { id: 'col', label: '返回第几列', default: '2' },
+    ], gen: (f) => `=VLOOKUP(${f.lookup},${f.table},${f.col},0)` },
+    { id: 'index_match', name: 'INDEX+MATCH 双条件', desc: '比VLOOKUP更灵活的查找方式，支持向左查找', fields: [
+      { id: 'return_range', label: '返回值范围', default: 'B:B' },
+      { id: 'lookup', label: '查找值', default: 'A2' },
+      { id: 'lookup_range', label: '查找范围（列）', default: 'A:A' },
+    ], gen: (f) => `=INDEX(${f.return_range},MATCH(${f.lookup},${f.lookup_range},0))` },
+    { id: 'xlookup', name: 'XLOOKUP 万能查找', desc: 'Excel最新万能查找函数，支持多方向、近似/精确匹配', fields: [
+      { id: 'lookup', label: '查找值', default: 'A2' },
+      { id: 'lookup_arr', label: '查找列', default: 'A:A' },
+      { id: 'ret_arr', label: '返回列', default: 'B:B' },
+    ], gen: (f) => `=XLOOKUP(${f.lookup},${f.lookup_arr},${f.ret_arr})` },
+  ],
+  sum: [
+    { id: 'sumif', name: 'SUMIF 单条件求和', desc: '对满足条件的单元格求和', fields: [
+      { id: 'range', label: '条件范围', default: 'A:A' },
+      { id: 'criteria', label: '条件', default: '"采购部"' },
+      { id: 'sum_range', label: '求和范围', default: 'B:B' },
+    ], gen: (f) => `=SUMIF(${f.range},${f.criteria},${f.sum_range})` },
+    { id: 'sumifs', name: 'SUMIFS 多条件求和', desc: '对满足多个条件的单元格求和（采购常用：部门+月份+金额）', fields: [
+      { id: 'sum_range', label: '求和范围', default: 'D:D' },
+      { id: 'criteria1_r', label: '条件1范围', default: 'A:A' },
+      { id: 'criteria1', label: '条件1值', default: '"采购部"' },
+      { id: 'criteria2_r', label: '条件2范围', default: 'B:B' },
+      { id: 'criteria2', label: '条件2值', default: '"6月"' },
+    ], gen: (f) => `=SUMIFS(${f.sum_range},${f.criteria1_r},${f.criteria1},${f.criteria2_r},${f.criteria2})` },
+    { id: 'countif', name: 'COUNTIF 条件计数', desc: '统计满足条件的单元格数量', fields: [
+      { id: 'range', label: '统计范围', default: 'A:A' },
+      { id: 'criteria', label: '条件', default: '">100"' },
+    ], gen: (f) => `=COUNTIF(${f.range},${f.criteria})` },
+    { id: 'subtotal', name: 'SUBTOTAL 筛选求和', desc: '只对筛选后可见的单元格求和', fields: [
+      { id: 'range', label: '求和范围', default: 'B:B' },
+    ], gen: (f) => `=SUBTOTAL(9,${f.range})` },
+  ],
+  logic: [
+    { id: 'if_simple', name: 'IF 单条件判断', desc: '如果条件成立返回A，否则返回B', fields: [
+      { id: 'condition', label: '判断条件', default: 'A2>100' },
+      { id: 'true_val', label: '条件成立时返回', default: '"达标"' },
+      { id: 'false_val', label: '条件不成立时返回', default: '"未达标"' },
+    ], gen: (f) => `=IF(${f.condition},${f.true_val},${f.false_val})` },
+    { id: 'if_and', name: 'IF+AND 多条件且', desc: '所有条件同时满足时才成立', fields: [
+      { id: 'cond1', label: '条件1', default: 'A2>100' },
+      { id: 'cond2', label: '条件2', default: 'B2="通过"' },
+      { id: 'true_v', label: '返回（全通过）', default: '"合格"' },
+      { id: 'false_v', label: '返回（未通过）', default: '"不合格"' },
+    ], gen: (f) => `=IF(AND(${f.cond1},${f.cond2}),${f.true_v},${f.false_v})` },
+    { id: 'if_or', name: 'IF+OR 多条件或', desc: '任意一个条件满足即成立', fields: [
+      { id: 'cond1', label: '条件1', default: 'A2="紧急"' },
+      { id: 'cond2', label: '条件2', default: 'B2="重要"' },
+      { id: 'true_v', label: '返回', default: '"需处理"' },
+      { id: 'false_v', label: '返回', default: '""' },
+    ], gen: (f) => `=IF(OR(${f.cond1},${f.cond2}),${f.true_v},${f.false_v})` },
+    { id: 'ifs', name: 'IFS 多级条件', desc: '多级条件判断，替代嵌套IF', fields: [
+      { id: 'c1', label: '条件1', default: 'A2>=90' },
+      { id: 'v1', label: '结果1', default: '"优秀"' },
+      { id: 'c2', label: '条件2', default: 'A2>=80' },
+      { id: 'v2', label: '结果2', default: '"良好"' },
+      { id: 'c3', label: '条件3', default: 'A2>=60' },
+      { id: 'v3', label: '结果3', default: '"及格"' },
+    ], gen: (f) => `=IFS(${f.c1},${f.v1},${f.c2},${f.v2},${f.c3},${f.v3})` },
+  ],
+  text: [
+    { id: 'left', name: 'LEFT 提取左边字符', desc: '从单元格左侧提取N个字符', fields: [
+      { id: 'text', label: '文本单元格', default: 'A2' },
+      { id: 'num', label: '提取几个字符', default: '3' },
+    ], gen: (f) => `=LEFT(${f.text},${f.num})` },
+    { id: 'mid', name: 'MID 提取中间字符', desc: '从第N个字符开始提取M个字符', fields: [
+      { id: 'text', label: '文本单元格', default: 'A2' },
+      { id: 'start', label: '起始位置', default: '2' },
+      { id: 'num', label: '提取几个字符', default: '3' },
+    ], gen: (f) => `=MID(${f.text},${f.start},${f.num})` },
+    { id: 'textjoin', name: 'TEXTJOIN 合并文本', desc: '将多个单元格内容合并为一个文本，可指定分隔符', fields: [
+      { id: 'delimiter', label: '分隔符', default: '","' },
+      { id: 'range', label: '合并范围', default: 'A2:A10' },
+    ], gen: (f) => `=TEXTJOIN(${f.delimiter},TRUE,${f.range})` },
+    { id: 'concat', name: 'CONCATENATE 拼接', desc: '拼接多个单元格内容', fields: [
+      { id: 'items', label: '要拼接的单元格', default: 'A2&"-"&B2' },
+    ], gen: (f) => `=${f.items}` },
+  ]
+};
+
+let currentCategory = 'query';
+let currentFormula = null;
+let currentFields = {};
+
+function selectCategory(cat) {
+  currentCategory = cat;
+  document.querySelectorAll('.cat-btn').forEach(b => {
+    b.classList.remove('bg-emerald-500', 'text-white', 'border-emerald-500');
+    b.classList.add('bg-white', 'border', 'border-gray-200');
+  });
+  const btn = document.querySelector(`.cat-btn[data-cat="${cat}"]`);
+  btn.classList.remove('bg-white', 'border', 'border-gray-200');
+  btn.classList.add('bg-emerald-500', 'text-white');
+  renderFormulas(cat);
+  document.getElementById('configPanel').classList.add('hidden');
+  document.getElementById('resultPanel').classList.add('hidden');
+}
+
+function renderFormulas(cat) {
+  const list = document.getElementById('formulaList');
+  list.innerHTML = formulas[cat].map(f => `
+    <div onclick="selectFormula('${cat}','${f.id}')" 
+         class="formula-card bg-white rounded-xl p-4 border border-gray-100 shadow-sm cursor-pointer">
+      <div class="font-medium">${f.name}</div>
+      <div class="text-sm text-gray-500 mt-1">${f.desc}</div>
+    </div>
+  `).join('');
+}
+
+function selectFormula(cat, id) {
+  currentFormula = formulas[cat].find(f => f.id === id);
+  currentFields = {};
+  const panel = document.getElementById('configPanel');
+  const title = document.getElementById('configTitle');
+  const fields = document.getElementById('configFields');
+  
+  title.textContent = `配置参数 - ${currentFormula.name}`;
+  fields.innerHTML = currentFormula.fields.map(f => `
+    <div>
+      <label class="block text-sm font-medium text-gray-600 mb-1">${f.label}</label>
+      <input id="field_${f.id}" type="text" class="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm" value="${f.default}">
+    </div>
+  `).join('');
+  
+  panel.classList.remove('hidden');
+  document.getElementById('resultPanel').classList.add('hidden');
+}
+
+function generateFormula() {
+  if (!currentFormula) return;
+  const values = {};
+  currentFormula.fields.forEach(f => {
+    values[f.id] = document.getElementById(`field_${f.id}`).value;
+  });
+  
+  const formula = currentFormula.gen(values);
+  document.getElementById('formulaResult').textContent = formula;
+  
+  // 解释
+  document.getElementById('formulaExplain').innerHTML = 
+    `<span class="font-medium">📖 说明：</span>${currentFormula.desc}`;
+  
+  document.getElementById('resultPanel').classList.remove('hidden');
+}
+
+function copyFormula() {
+  const text = document.getElementById('formulaResult').textContent;
+  navigator.clipboard.writeText(text).then(() => {
+    const btn = document.querySelector('.copy-btn');
+    btn.textContent = '✅ 已复制！';
+    setTimeout(() => { btn.innerHTML = '📋 复制公式'; }, 2000);
+  }).catch(() => {
+    // fallback
+    const textarea = document.createElement('textarea');
+    textarea.value = text;
+    document.body.appendChild(textarea);
+    textarea.select();
+    document.execCommand('copy');
+    document.body.removeChild(textarea);
+  });
+}
+
+// 初始化
+selectCategory('query');
+</script>
+</body>
+</html>
